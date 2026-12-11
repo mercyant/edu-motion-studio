@@ -1,6 +1,6 @@
 # API 金鑰：最簡單的設定方式
 
-**什麼時候讀**：要配音（ElevenLabs）或要用 Gemini Omni 生成影片素材（`omni_gen.py`），而使用者還沒設定時。
+**什麼時候讀**：要配音（ElevenLabs，或已接通的 Gemini 3.8 TTS）或要用 Gemini Omni 生成影片素材（`omni_gen.py`），而使用者還沒設定時。
 **鐵律**：絕不請使用者把 key 貼進對話；key 只在使用者自己的終端機、或雲端環境的設定頁輸入。
 
 ## 依情況選一條（由簡單到進階）
@@ -8,21 +8,33 @@
 | 情況 | 做法 | 使用者要做的事 |
 |---|---|---|
 | 只要配音 | **ElevenLabs 連接器**（不用 key） | Claude「設定 → 連接器」→ ElevenLabs → 連接、登入 |
-| 在自己電腦用 Claude Code（最常見） | **設定精靈** `setup_keys.py` | 開終端機貼一行指令，照提示在網頁拿 key、貼回終端機，精靈會立刻驗證 |
+| Gemini 3.8 TTS／Gemini API 在本機 CLI 執行 | **設定精靈** `setup_keys.py gemini` | AI Studio 建 Gemini API key；使用者在自己的終端機貼到隱藏提示；key 由本機設定檔供腳本讀取 |
+| Gemini TTS／Gemini API 在雲端工作階段執行 | **Cloud 環境秘密** | key 加在目前雲端環境的秘密或變數設定中；本機 CLI 的 key 不會自動傳到雲端（見下） |
+| 在自己電腦用 Claude Code 設其他 API key | **設定精靈** `setup_keys.py` | 開終端機貼一行指令，照提示在網頁拿 key、貼回終端機，精靈會立刻驗證 |
 | 在 claude.ai/code 雲端環境 | **Network secret** | 環境設定 → Network secrets 新增一筆（見下） |
 | 有 GCP 專案與額度（學校、教育計畫 credit） | **Vertex AI**（`gcloud auth application-default login`） | Omni 影片生成目前只在 Gemini API 實測可用；先用 `google_video_scan.py` 看能用哪些模型 |
 
 ## 設定精靈（本機）
 
+請 Agent 先用下列簡單說明引導使用者；指令中的路徑要換成使用者電腦上這個 skill 的實際位置：
+
+1. 開啟 [Google AI Studio 的 API Key 頁面](https://aistudio.google.com/apikey)，登入後建立並複製 Gemini API Key。
+2. 在自己的電腦開啟「終端機」（Windows 可用 PowerShell），進入 `edu-motion-studio` skill 資料夾，執行：
+
 ```bash
 python scripts/setup_keys.py gemini
 ```
+
+3. 看到「貼上 key 後按 Enter」時，在**終端機**貼上剛才複製的 Key，再按 Enter。貼上後畫面沒有字是正常的；請不要把 Key 貼到聊天視窗。
+4. 看到「✓」與「已存到」就完成；回到對話說「設定好了」。若出現錯誤，照精靈顯示的說明處理，回報錯誤文字時不要包含 Key。這一步只設定憑證；Gemini 語音生成器仍須另行接入。
 
 精靈會：
 1. 用瀏覽器打開取得 key 的網頁，列出 3–4 個步驟；
 2. 請使用者在**終端機**貼上 key（畫面不顯示，不經過對話）；
 3. **立刻做一次唯讀驗證**（列出模型，不花錢），錯誤用中文說明怎麼修；
 4. 存到 `~/.config/edu-motion-studio/.env`（權限 600，所有專案共用）；加 `--project` 改存在專案的 `.env` 並自動加進 `.gitignore`。
+
+Gemini API key 可共用於同一 Gemini API 專案的影片或 TTS 功能，不需另外建立一把 TTS key。不過目前精靈的 `--check gemini` 只列模型並檢查 API key，不保證 TTS 模型授權或可生成；而且本 repo 尚未提供 Gemini TTS 生成腳本。接通生成器後，需用小段實際 TTS 呼叫做驗證。
 
 之後所有腳本都從這裡讀：環境變數 → 專案 `.env` → `~/.config/edu-motion-studio/.env`（`scripts/keys.py`）。
 檢查：`python scripts/setup_keys.py --check`（不印出 key）。
@@ -36,7 +48,7 @@ python scripts/setup_keys.py gemini
 
    | 服務 | Host | Header |
    |---|---|---|
-   | Gemini（Omni 影片） | `generativelanguage.googleapis.com` | `x-goog-api-key` |
+   | Gemini（Omni 影片／Gemini TTS） | `generativelanguage.googleapis.com` | `x-goog-api-key` |
    | Vertex AI express（`AQ.` 開頭的 key） | `aiplatform.googleapis.com` | `x-goog-api-key` |
    | ElevenLabs | `api.elevenlabs.io` | `xi-api-key` |
 
@@ -68,7 +80,7 @@ AI Studio 建的 key 由 AI Studio 管理：在 Cloud Console 修改它的「API
 | `API_KEY_INVALID` | key 打錯、刪除 | 重新複製或重建 |
 | `SERVICE_DISABLED` | 專案沒啟用要用的 API | AI Studio 的 key 送到 Gemini API 會自動啟用；送到 Vertex 要在 Cloud Console 啟用 Vertex AI API |
 | key 可以用但看不到 Omni 模型 | 專案沒開帳單 | AI Studio → Billing 開啟帳單（Tier 1） |
-| `400 only supports Interactions API` | 用 `generateContent` 呼叫 Omni | 改用 `omni_gen.py`（Interactions API） |
+| `400 only supports Interactions API` | 用 `generateContent` 呼叫 Omni 或 TTS 模型 | 使用該模型官方支援的 Interactions API 介面；TTS 依 `voice-tts.md` 的 v1beta 規格 |
 
 ## 費用與確認
 

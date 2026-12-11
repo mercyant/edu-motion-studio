@@ -13,10 +13,25 @@
 | 方案 | 特色 | 何時選 |
 |---|---|---|
 | ElevenLabs `eleven_v3` | 中文聲調最穩、表現力強 | **中文預設**；免費約 10k credits／月（不可商用、需標註「Voice generated with ElevenLabs」） |
+| Gemini 3.8 TTS `gemini-3.8-flash-tts` | `speech_metadata` 控制表演方式；30 個預設聲音；Interactions API 輸出 WAV | 可用 AI Studio key 的替代方案；繁中口音與聲調先用短句盲聽確認，不預設勝過 ElevenLabs |
+| Gemini 3.8 TTS `gemini-3.8-flash-lite-tts` | 輕量型 TTS 模型 | 可列入試音；效能、繁中品質與價格都先以 AI Studio 當前資訊和短音檔實測確認 |
 | ElevenLabs `eleven_multilingual_v2` | 穩定、便宜一點 | 英文旁白；**中文不建議**（實測一支 9 幕影片唸錯 17 個字：猜→踩、手→受、黑板→黑斑、字幕→字母…） |
 | MiniMax Speech／Fish Audio | 中文韻律自然、價格低 | 大量中文、預算有限 |
 | CosyVoice 2／F5-TTS（開源） | 本機、可零樣本克隆 | 不想上傳資料、有 GPU |
 | 使用者自己錄音 | 最自然 | 有時間、有安靜環境；用 `align_audio.py --asr` 對時 |
+
+Gemini 的模型名稱、請求格式、音訊格式與 SDK 版本以 [Google 官方 Gemini API Cookbook 的 TTS 範例](https://github.com/google-gemini/gemini-api-cookbook/blob/main/quickstarts/Get_started_TTS.ipynb)及[語音生成文件](https://ai.google.dev/gemini-api/docs/speech-generation)為準。範例使用 `google-genai>=2.24.0`、Gemini API `v1beta` 與 `client.interactions.create`；一般回應是含 RIFF 標頭的 24 kHz、單聲道、16-bit PCM WAV。不要把串流模式的裸 PCM 誤存成 WAV，也不要重複包 WAV 標頭。官方範例只示範音訊輸出，沒有逐字時間戳欄位；輸出檔要用 `align_audio.py --asr` 對時。
+
+### Gemini 3.8 TTS 的工作流程與支援狀態
+
+1. **先確認可執行的整合程式**：目前 repo 尚無 `scripts/tts_gemini.py`，所以此路徑是設計規格，不能假裝已能從 storyboard 批次生成。若該腳本不存在，維持現有 ElevenLabs／錄音流程，並把「Gemini TTS 尚未接上」說清楚。
+2. **試音先行**：腳本定稿後，以 20–30 秒代表性繁體旁白試聽數個預設聲音；用 `gemini-3.8-flash-tts` 與 `gemini-3.8-flash-lite-tts` 比較自然度、台灣華語發音、速度與 AI Studio 當前價格。選定聲線和模型後再開始全片。聲線名稱和供應狀況要以 AI Studio 當下可選清單為準。
+3. **分開逐字稿與表演指示**：`input[].text` 只放要實際唸出的逐字稿（優先 storyboard `tts`，否則 `narration`）；以 `annotations: [{"type":"speech_metadata","style":"…"}]` 寫情緒、語速、口音與說話方式。`speech_metadata` 不會自動變成逐字稿。教學旁白預設不用 `<laugh>`、`<sigh>` 等會產生額外聲音的標籤，除非標籤本身已納入字幕與分鏡。
+4. **安全設定 Key**：本機使用者先在 AI Studio 建 Gemini API key，再在自己的終端機執行 `python scripts/setup_keys.py gemini`，於隱藏輸入提示貼上；Key 存在使用者設定檔，不放命令列、聊天、StoryBoard、Git 或影片輸出。Agent 不代輸入 Key。雲端工作階段使用 Cloud 環境秘密／變數，不要貼到本機 CLI，因為本機 Key 不會自動傳到遠端工作階段。既有 `--check gemini` 只驗 API key／模型清單，不等於 TTS 模型可用；首次要以實際 TTS 試音驗證。
+5. **費用與生成關卡**：呼叫前查 AI Studio 當前可用額度與官方定價，按實際文字量估算；把模型、字數、預估費用或額度影響告訴使用者，取得同意後才送出。價格查不到就明說，不猜金額。一次只生成一幕；失敗不自動重試，另一版或另一幕要避免重複扣費並先回報。
+6. **剪輯與 QA**：只在使用者確認短音檔後逐幕生 WAV 到 `vo/raw/<幕>.wav`；保留原始 WAV，再轉成專案混音格式（由 `audio-design.md` 決定取樣率與響度）。用 `align_audio.py storyboard.json --vo vo/ --asr` 建逐字對時，再跑 `pron_check.py`、`build_captions.py`、`read_check.py` 與 `sync_check.py`。字幕永遠取 `narration`，即使 TTS 使用 `tts` 同音替代字。檢查缺檔、讀音、片段長度與幕間音量後再進混音。
+
+以上官方資訊查核來源：Google 維護的 [`Get_started_TTS.ipynb`](https://github.com/google-gemini/gemini-api-cookbook/blob/main/quickstarts/Get_started_TTS.ipynb)（模型 `gemini-3.8-flash-tts`、`gemini-3.8-flash-lite-tts`、`speech_metadata`、Interactions API、SDK 版本與 WAV 格式）。TTS 生成能力與本 Skill 的剪輯腳本整合是兩回事；除非本 repo 新增並驗證 Gemini 生成器，否則不可把上述規格寫成已支援的命令。
 
 ## 接上 ElevenLabs：兩條路
 
